@@ -1,0 +1,37 @@
+@import url("https://fonts.googleapis.com/css2?family=Karla:wght@400;500;600;700&family=Playfair+Display+SC:wght@400;700&display=swap");
+
+:root {
+  --color-primary: #f59e0b;
+  --color-secondary: #fbbf24;
+  --color-accent: #2563eb;
+  --color-background: #fffbeb;
+  --color-border: #fde68a;
+  --color-foreground: #78350f;
+  --color-text-soft: #a16207;
+
+  font-family: "Karla", "Segoe UI", Roboto, sans-serif;
+  line-height: 1.5;
+  font-weight: 400;
+  color: #78350f;
+  background-color: var(--color-background);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background: radial-gradient(circle at 5% -10%, #fff7ed 0%, #fffbeb 45%, #ffffff 100%);
+}
+
+h1,
+h2,
+h3 {
+  font-family: "Playfair Display SC", serif;
+}

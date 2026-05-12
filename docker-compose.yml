@@ -1,0 +1,48 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: sidi-ali-db
+    environment:
+      POSTGRES_USER: sidi_ali
+      POSTGRES_PASSWORD: sidi_ali_pwd
+      POSTGRES_DB: sidi_ali_db
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sidi_ali -d sidi_ali_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+    container_name: sidi-ali-backend
+    environment:
+      DATABASE_URL: postgresql://sidi_ali:sidi_ali_pwd@db:5432/sidi_ali_db?schema=public
+      PORT: 4000
+    command: >
+      sh -c "npx prisma generate &&
+      until npx prisma db push; do echo 'DB indisponible, nouvelle tentative...'; sleep 2; done;
+      npm run start"
+    ports:
+      - "4000:4000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+    container_name: sidi-ali-frontend
+    environment:
+      VITE_API_BASE_URL: http://localhost:4000/api
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:

@@ -1,0 +1,35 @@
+const { z } = require("zod");
+
+const baseEntrySchema = z.object({
+  amount: z.coerce.number().positive("Le montant doit être supérieur à 0."),
+  date: z.string().min(1, "La date est obligatoire."),
+  reason: z
+    .string()
+    .trim()
+    .min(2, "Le motif doit contenir au moins 2 caractères.")
+    .max(200, "Le motif est trop long."),
+});
+
+const incomeSchema = baseEntrySchema;
+
+const expenseSchema = baseEntrySchema.extend({
+  hasInvoice: z.coerce.boolean(),
+  category: z.enum(["STANDARD", "EXCEPTIONAL"]).default("STANDARD"),
+});
+
+function parseWithSchema(schema, payload) {
+  const result = schema.safeParse(payload);
+  if (!result.success) {
+    const message = result.error.issues.map((issue) => issue.message).join(" ");
+    const error = new Error(message);
+    error.statusCode = 400;
+    throw error;
+  }
+  return result.data;
+}
+
+module.exports = {
+  incomeSchema,
+  expenseSchema,
+  parseWithSchema,
+};
