@@ -10,7 +10,9 @@ const baseEntrySchema = z.object({
     .max(200, "Le motif est trop long."),
 });
 
-const incomeSchema = baseEntrySchema;
+const incomeSchema = baseEntrySchema.extend({
+  type: z.enum(["CASH", "TPE"]).default("CASH"),
+});
 
 const expenseSchema = baseEntrySchema.extend({
   hasInvoice: z.coerce.boolean(),

@@ -9,6 +9,7 @@ function normalizeIncome(income) {
   return {
     id: income.id,
     type: "income",
+    incomeType: income.type,
     amount: parseAmount(income.amount),
     date: income.date,
     reason: income.reason,
@@ -50,6 +51,12 @@ async function listEntries(query) {
     endDate: query.endDate,
   });
 
+  const expenseCategories = query.expenseCategory
+    ? Array.isArray(query.expenseCategory)
+      ? query.expenseCategory
+      : query.expenseCategory.split(",")
+    : [];
+
   const [incomes, expenses] = await Promise.all([
     prisma.income.findMany({
       where: { date: { gte: start, lte: end } },
@@ -58,8 +65,8 @@ async function listEntries(query) {
     prisma.expense.findMany({
       where: {
         date: { gte: start, lte: end },
-        ...(query.expenseCategory === "STANDARD" || query.expenseCategory === "EXCEPTIONAL"
-          ? { category: query.expenseCategory }
+        ...(expenseCategories.length > 0 && !expenseCategories.includes("all")
+          ? { category: { in: expenseCategories } }
           : {}),
       },
       orderBy: { date: "asc" },
@@ -69,7 +76,7 @@ async function listEntries(query) {
   let entries = [...incomes.map(normalizeIncome), ...expenses.map(normalizeExpense)].sort(
     (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime(),
   );
-
+// ... rest of listEntries logic unchanged
   if (query.type === "income" || query.type === "expense") {
     entries = entries.filter((entry) => entry.type === query.type);
   }
@@ -96,6 +103,7 @@ async function createIncome(data) {
       amount: data.amount,
       date: toDateOrFail(data.date),
       reason: data.reason,
+      type: data.type || "CASH",
     },
   });
   return normalizeIncome(income);
@@ -108,6 +116,7 @@ async function updateIncome(id, data) {
       amount: data.amount,
       date: toDateOrFail(data.date),
       reason: data.reason,
+      type: data.type,
     },
   });
   return normalizeIncome(income);
