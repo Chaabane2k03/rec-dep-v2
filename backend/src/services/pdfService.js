@@ -192,8 +192,8 @@ async function streamReportPdf(res, query) {
       doc.text(formatDate(entry.date), colPositions.date, currentY + 7, { width: colWidths.date, align: 'center' });
       
       let motif = entry.reason;
-      if (entry.type === "income" && entry.incomeType) {
-        motif = `[${entry.incomeType}] ${motif}`;
+      if (entry.type === "income" && entry.tpeAmount > 0) {
+        motif = `[TPE: ${entry.tpeAmount.toFixed(3)}] ${motif}`;
       }
       doc.text(motif.substring(0, 45), colPositions.motif + 5, currentY + 7, { width: colWidths.motif - 10 });
       

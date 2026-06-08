@@ -13,8 +13,8 @@ const api = axios.create({
 const initialForm = {
   id: null,
   type: "income",
-  incomeType: "CASH",
   amount: "",
+  tpeAmount: 0,
   date: dayjs().format("YYYY-MM-DD"),
   reason: "",
   hasInvoice: false,
@@ -176,8 +176,8 @@ function App() {
 
   const incomeBreakdown = useMemo(() => {
     return entries.filter(e => e.type === "income").reduce((acc, e) => {
-      if (e.incomeType === "TPE") acc.tpe += e.amount;
-      else acc.cash += e.amount;
+      acc.tpe += e.tpeAmount || 0;
+      acc.cash += e.amount;
       return acc;
     }, { cash: 0, tpe: 0 });
   }, [entries]);
@@ -191,8 +191,8 @@ function App() {
     setForm({
       id: entry.id,
       type: entry.type,
-      incomeType: entry.incomeType || "CASH",
-      amount: entry.amount,
+      amount: entry.type === "income" ? entry.amount + entry.tpeAmount : entry.amount,
+      tpeAmount: entry.tpeAmount || 0,
       date: dayjs(entry.date).format("YYYY-MM-DD"),
       reason: entry.reason,
       hasInvoice: !!entry.hasInvoice,
@@ -245,7 +245,7 @@ function App() {
       const isIncome = form.type === "income";
       const basePath = isIncome ? "/incomes" : "/expenses";
       if (isIncome) {
-        payload.type = form.incomeType;
+        payload.tpeAmount = Number(form.tpeAmount);
       } else {
         payload.hasInvoice = form.hasInvoice;
         payload.category = form.category;
@@ -307,8 +307,6 @@ function App() {
       return typeMatch && reasonMatch;
     });
   }, [entries, entryTypeFilter, entryReasonFilter]);
-
-// ... rest of the code until return ...
 
   return (
     <main className="app-shell">
@@ -429,13 +427,13 @@ function App() {
                     {filteredEntryRows.map((entry) => (
                       <tr key={`${entry.type}-${entry.id}`}>
                         <td>{dayjs(entry.date).format("DD/MM/YY")}</td>
-                        <td>{entry.type === "income" ? `Recette (${entry.incomeType})` : "Dépense"}</td>
+                        <td>{entry.type === "income" ? "Recette" : "Dépense"}</td>
                         <td>{formatTnd(entry.amount)}</td>
                         <td>{entry.reason}</td>
                         <td>
-                          {entry.type === "expense" 
-                            ? `${entry.category === "EXCEPTIONAL" ? "Exc." : "Std."} ${entry.hasInvoice ? "(Fact.)" : ""}`
-                            : "-"}
+                          {entry.type === "income" 
+                            ? `TPE: ${formatTnd(entry.tpeAmount)}`
+                            : `${entry.category === "EXCEPTIONAL" ? "Exc." : "Std."} ${entry.hasInvoice ? "(Fact.)" : ""}`}
                         </td>
                         <td className="row-actions">
                           <button className="btn btn-secondary btn-sm" onClick={() => openEditModal(entry)}>Mod.</button>
@@ -453,11 +451,11 @@ function App() {
             <>
               <section className="stats">
                 <article className="card stat">
-                  <h3>Total Recettes</h3>
+                  <h3>Total Recettes (Cash)</h3>
                   <p>{summary ? formatTnd(summary.totalIncome) : "0.000 TND"}</p>
                   <div className="stat-breakdown">
-                    <span>Espèces: {formatTnd(incomeBreakdown.cash)}</span>
-                    <span>TPE: {formatTnd(incomeBreakdown.tpe)}</span>
+                    <span>Total Brut: {summary ? formatTnd(summary.totalIncome + summary.totalTpe) : "0.000"}</span>
+                    <span>TPE: {summary ? formatTnd(summary.totalTpe) : "0.000"}</span>
                   </div>
                 </article>
                 <article className="card stat">
@@ -502,15 +500,15 @@ function App() {
                 </article>
 
                 <article className="card">
-                  <h2>Répartition Incomes</h2>
+                  <h2>Répartition Recettes</h2>
                   <div className="income-pie-sim">
                     <div className="bar-group">
-                      <div className="bar-label">Espèces ({((incomeBreakdown.cash / (summary?.totalIncome || 1)) * 100).toFixed(0)}%)</div>
-                      <div className="bar-bg"><div className="bar-fill" style={{ width: `${(incomeBreakdown.cash / (summary?.totalIncome || 1)) * 100}%`, background: '#f59e0b' }} /></div>
+                      <div className="bar-label">Espèces ({((incomeBreakdown.cash / ((incomeBreakdown.cash + incomeBreakdown.tpe) || 1)) * 100).toFixed(0)}%)</div>
+                      <div className="bar-bg"><div className="bar-fill" style={{ width: `${(incomeBreakdown.cash / ((incomeBreakdown.cash + incomeBreakdown.tpe) || 1)) * 100}%`, background: '#f59e0b' }} /></div>
                     </div>
                     <div className="bar-group">
-                      <div className="bar-label">TPE ({((incomeBreakdown.tpe / (summary?.totalIncome || 1)) * 100).toFixed(0)}%)</div>
-                      <div className="bar-bg"><div className="bar-fill" style={{ width: `${(incomeBreakdown.tpe / (summary?.totalIncome || 1)) * 100}%`, background: '#2563eb' }} /></div>
+                      <div className="bar-label">TPE ({((incomeBreakdown.tpe / ((incomeBreakdown.cash + incomeBreakdown.tpe) || 1)) * 100).toFixed(0)}%)</div>
+                      <div className="bar-bg"><div className="bar-fill" style={{ width: `${(incomeBreakdown.tpe / ((incomeBreakdown.cash + incomeBreakdown.tpe) || 1)) * 100}%`, background: '#2563eb' }} /></div>
                     </div>
                   </div>
                 </article>
@@ -527,15 +525,10 @@ function App() {
               <h2>{form.id ? "Modifier" : "Ajouter"} {form.type === "income" ? "une recette" : "une dépense"}</h2>
             </header>
             <form className="grid" onSubmit={handleSubmit}>
+              <label>{form.type === "income" ? "Montant Brut (TND)" : "Montant (TND)"} <input type="number" step="0.001" value={form.amount} onChange={(e) => setForm(p => ({ ...p, amount: e.target.value }))} required /></label>
               {form.type === "income" && (
-                <label>Type de recette
-                  <select value={form.incomeType} onChange={(e) => setForm(p => ({ ...p, incomeType: e.target.value }))}>
-                    <option value="CASH">Espèces</option>
-                    <option value="TPE">TPE (Carte)</option>
-                  </select>
-                </label>
+                <label>Dont TPE (TND) <input type="number" step="0.001" value={form.tpeAmount} onChange={(e) => setForm(p => ({ ...p, tpeAmount: e.target.value }))} /></label>
               )}
-              <label>Montant (TND) <input type="number" step="0.001" value={form.amount} onChange={(e) => setForm(p => ({ ...p, amount: e.target.value }))} required /></label>
               <label>Date <input type="date" value={form.date} onChange={(e) => setForm(p => ({ ...p, date: e.target.value }))} required /></label>
               <label>Motif <input type="text" value={form.reason} onChange={(e) => setForm(p => ({ ...p, reason: e.target.value }))} required /></label>
               {form.type === "expense" && (

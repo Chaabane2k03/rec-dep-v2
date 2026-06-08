@@ -17,16 +17,11 @@ enum ExpenseCategory {
   EXCEPTIONAL
 }
 
-enum IncomeType {
-  CASH
-  TPE
-}
-
 model Income {
   id        Int        @id @default(autoincrement())
   amount    Decimal    @db.Decimal(12, 3)
+  tpeAmount Decimal    @db.Decimal(12, 3) @default(0)
   date      DateTime
-  type      IncomeType @default(CASH)
   reason    String
   createdAt DateTime   @default(now())
   updatedAt DateTime   @updatedAt

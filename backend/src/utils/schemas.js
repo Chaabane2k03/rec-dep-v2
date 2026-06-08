@@ -11,7 +11,7 @@ const baseEntrySchema = z.object({
 });
 
 const incomeSchema = baseEntrySchema.extend({
-  type: z.enum(["CASH", "TPE"]).default("CASH"),
+  tpeAmount: z.coerce.number().min(0, "Le montant TPE ne peut pas être négatif.").default(0),
 });
 
 const expenseSchema = baseEntrySchema.extend({

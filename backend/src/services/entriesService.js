@@ -9,8 +9,8 @@ function normalizeIncome(income) {
   return {
     id: income.id,
     type: "income",
-    incomeType: income.type,
     amount: parseAmount(income.amount),
+    tpeAmount: parseAmount(income.tpeAmount),
     date: income.date,
     reason: income.reason,
     createdAt: income.createdAt,
@@ -98,25 +98,37 @@ async function listEntries(query) {
 }
 
 async function createIncome(data) {
+  const cashAmount = data.amount - data.tpeAmount;
+  if (cashAmount < 0) {
+    const error = new Error("Le montant TPE ne peut pas être supérieur au montant total.");
+    error.statusCode = 400;
+    throw error;
+  }
   const income = await prisma.income.create({
     data: {
-      amount: data.amount,
+      amount: cashAmount,
+      tpeAmount: data.tpeAmount,
       date: toDateOrFail(data.date),
       reason: data.reason,
-      type: data.type || "CASH",
     },
   });
   return normalizeIncome(income);
 }
 
 async function updateIncome(id, data) {
+  const cashAmount = data.amount - data.tpeAmount;
+  if (cashAmount < 0) {
+    const error = new Error("Le montant TPE ne peut pas être supérieur au montant total.");
+    error.statusCode = 400;
+    throw error;
+  }
   const income = await prisma.income.update({
     where: { id: Number(id) },
     data: {
-      amount: data.amount,
+      amount: cashAmount,
+      tpeAmount: data.tpeAmount,
       date: toDateOrFail(data.date),
       reason: data.reason,
-      type: data.type,
     },
   });
   return normalizeIncome(income);
@@ -163,6 +175,7 @@ async function getSummary(query) {
     (acc, item) => {
       if (item.type === "income") {
         acc.totalIncome += item.amount;
+        acc.totalTpe += item.tpeAmount;
       } else {
         acc.totalExpense += item.amount;
         if (item.hasInvoice) {
@@ -180,6 +193,7 @@ async function getSummary(query) {
     },
     {
       totalIncome: 0,
+      totalTpe: 0,
       totalExpense: 0,
       expenseWithInvoice: 0,
       expenseWithoutInvoice: 0,

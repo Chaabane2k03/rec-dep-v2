@@ -2,6 +2,7 @@ require("dotenv").config();
 const express = require("express");
 const cors = require("cors");
 const entriesRoutes = require("./routes/entriesRoutes");
+const { initCron } = require("./services/cronService");
 
 const app = express();
 const port = process.env.PORT || 4000;
@@ -23,4 +24,5 @@ app.use((error, _, res, __) => {
 
 app.listen(port, () => {
   console.log(`API Sidi Ali active sur le port ${port}`);
+  initCron();
 });
