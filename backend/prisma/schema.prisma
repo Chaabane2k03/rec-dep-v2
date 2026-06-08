@@ -15,6 +15,7 @@ datasource db {
 enum ExpenseCategory {
   STANDARD
   EXCEPTIONAL
+  AVANCE
 }
 
 model Income {
@@ -30,14 +31,15 @@ model Income {
 }
 
 model Expense {
-  id         Int      @id @default(autoincrement())
-  amount     Decimal  @db.Decimal(12, 3)
-  date       DateTime
-  reason     String
-  hasInvoice Boolean
-  category   ExpenseCategory @default(STANDARD)
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id           Int      @id @default(autoincrement())
+  amount       Decimal  @db.Decimal(12, 3)
+  date         DateTime
+  reason       String
+  hasInvoice   Boolean
+  category     ExpenseCategory @default(STANDARD)
+  employeeName String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   @@map("expenses")
 }

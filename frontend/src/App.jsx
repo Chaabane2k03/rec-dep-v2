@@ -19,6 +19,7 @@ const initialForm = {
   reason: "",
   hasInvoice: false,
   category: "STANDARD",
+  employeeName: "",
 };
 
 function formatTnd(amount) {
@@ -37,6 +38,7 @@ function App() {
   const [entryReasonFilter, setEntryReasonFilter] = useState("");
   const [entries, setEntries] = useState([]);
   const [summary, setSummary] = useState(null);
+  const [employees, setEmployees] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -46,7 +48,7 @@ function App() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   
   // PDF specific filters
-  const [pdfExpenseCategories, setPdfExpenseCategories] = useState(["STANDARD", "EXCEPTIONAL"]);
+  const [pdfExpenseCategories, setPdfExpenseCategories] = useState(["STANDARD", "EXCEPTIONAL", "AVANCE"]);
 
   const periodDisplay = useMemo(() => {
     if (period === "day") return dayjs(date).format("DD MMMM YYYY");
@@ -58,6 +60,15 @@ function App() {
     if (period === "month") return dayjs(date).format("MMMM YYYY");
     return `Du ${dayjs(startDate).format("DD/MM")} au ${dayjs(endDate).format("DD/MM/YYYY")}`;
   }, [period, date, startDate, endDate]);
+
+  const fetchEmployees = useCallback(async () => {
+    try {
+      const res = await api.get("/employees");
+      setEmployees(res.data);
+    } catch (err) {
+      console.error("Erreur lors de la récupération des employés", err);
+    }
+  }, []);
 
   const requestData = useCallback(async () => {
     const params = {
@@ -73,12 +84,13 @@ function App() {
     const [entriesRes, summaryRes] = await Promise.all([
       api.get("/entries", { params }),
       api.get("/summary", { params }),
+      fetchEmployees(),
     ]);
     return {
       entries: entriesRes.data.entries,
       totals: summaryRes.data.totals,
     };
-  }, [period, date, invoiceFilter, expenseCategoryFilter, startDate, endDate]);
+  }, [period, date, invoiceFilter, expenseCategoryFilter, startDate, endDate, fetchEmployees]);
 
   const refreshData = async () => {
     setLoading(true);
@@ -111,6 +123,16 @@ function App() {
       });
     return () => { cancelled = true; };
   }, [requestData]);
+
+  const advancesSummary = useMemo(() => {
+    const advances = entries.filter(e => e.type === "expense" && e.category === "AVANCE");
+    const grouped = advances.reduce((acc, a) => {
+      const name = a.employeeName || "Inconnu";
+      acc[name] = (acc[name] || 0) + a.amount;
+      return acc;
+    }, {});
+    return Object.entries(grouped).sort((a, b) => b[1] - a[1]);
+  }, [entries]);
 
   const timelineSeries = useMemo(() => {
     const grouped = entries.reduce((acc, entry) => {
@@ -249,6 +271,9 @@ function App() {
       } else {
         payload.hasInvoice = form.hasInvoice;
         payload.category = form.category;
+        if (form.category === "AVANCE") {
+          payload.employeeName = form.employeeName;
+        }
       }
       if (form.id) {
         await api.put(`${basePath}/${form.id}`, payload);
@@ -362,6 +387,13 @@ function App() {
                   >
                     Exceptionnelle
                   </button>
+                  <button 
+                    type="button"
+                    className={`pill ${pdfExpenseCategories.includes("AVANCE") ? "active" : ""}`}
+                    onClick={() => togglePdfCategory("AVANCE")}
+                  >
+                    Avance
+                  </button>
                 </div>
                 <button className="btn btn-primary" onClick={downloadPdf} disabled={busy}>Générer PDF</button>
               </div>
@@ -433,7 +465,7 @@ function App() {
                         <td>
                           {entry.type === "income" 
                             ? `TPE: ${formatTnd(entry.tpeAmount)}`
-                            : `${entry.category === "EXCEPTIONAL" ? "Exc." : "Std."} ${entry.hasInvoice ? "(Fact.)" : ""}`}
+                            : `${entry.category === "EXCEPTIONAL" ? "Exc." : entry.category === "AVANCE" ? "Avance" : "Std."} ${entry.hasInvoice ? "(Fact.)" : ""} ${entry.employeeName ? `[${entry.employeeName}]` : ""}`}
                         </td>
                         <td className="row-actions">
                           <button className="btn btn-secondary btn-sm" onClick={() => openEditModal(entry)}>Mod.</button>
@@ -464,6 +496,7 @@ function App() {
                   <div className="stat-breakdown">
                     <span>Std: {summary ? formatTnd(summary.expenseStandard) : "0.000"}</span>
                     <span>Exc: {summary ? formatTnd(summary.expenseExceptional) : "0.000"}</span>
+                    <span>Avances: {summary ? formatTnd(summary.expenseAvance || 0) : "0.000"}</span>
                   </div>
                 </article>
                 <article className="card stat">
@@ -513,6 +546,20 @@ function App() {
                   </div>
                 </article>
               </section>
+
+              {advancesSummary.length > 0 && (
+                <section className="card advances-group-viz">
+                  <h2>Récapitulatif des Avances par Employé</h2>
+                  <div className="advances-list">
+                    {advancesSummary.map(([name, total]) => (
+                      <div key={name} className="advance-item">
+                        <span className="employee-name">{name}</span>
+                        <span className="total-amount">{formatTnd(total)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
             </>
           )}
         </section>
@@ -538,8 +585,23 @@ function App() {
                     <select value={form.category} onChange={(e) => setForm(p => ({ ...p, category: e.target.value }))}>
                       <option value="STANDARD">Standard</option>
                       <option value="EXCEPTIONAL">Exceptionelle</option>
+                      <option value="AVANCE">Avance</option>
                     </select>
                   </label>
+                  {form.category === "AVANCE" && (
+                    <label>Employé
+                      <input 
+                        type="text" 
+                        value={form.employeeName} 
+                        onChange={(e) => setForm(p => ({ ...p, employeeName: e.target.value }))} 
+                        list="employees-list"
+                        required 
+                      />
+                      <datalist id="employees-list">
+                        {employees.map(emp => <option key={emp} value={emp} />)}
+                      </datalist>
+                    </label>
+                  )}
                 </>
               )}
               <div className="actions">

@@ -16,7 +16,16 @@ const incomeSchema = baseEntrySchema.extend({
 
 const expenseSchema = baseEntrySchema.extend({
   hasInvoice: z.coerce.boolean(),
-  category: z.enum(["STANDARD", "EXCEPTIONAL"]).default("STANDARD"),
+  category: z.enum(["STANDARD", "EXCEPTIONAL", "AVANCE"]).default("STANDARD"),
+  employeeName: z.string().trim().nullable().optional(),
+}).refine(data => {
+  if (data.category === "AVANCE" && (!data.employeeName || data.employeeName.length < 2)) {
+    return false;
+  }
+  return true;
+}, {
+  message: "Le nom de l'employé est obligatoire pour une avance.",
+  path: ["employeeName"],
 });
 
 function parseWithSchema(schema, payload) {

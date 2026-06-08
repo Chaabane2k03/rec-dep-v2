@@ -194,6 +194,8 @@ async function streamReportPdf(res, query) {
       let motif = entry.reason;
       if (entry.type === "income" && entry.tpeAmount > 0) {
         motif = `[TPE: ${entry.tpeAmount.toFixed(3)}] ${motif}`;
+      } else if (entry.type === "expense" && entry.category === "AVANCE") {
+        motif = `[AVANCE: ${entry.employeeName || "Inconnu"}] ${motif}`;
       }
       doc.text(motif.substring(0, 45), colPositions.motif + 5, currentY + 7, { width: colWidths.motif - 10 });
       
@@ -245,6 +247,53 @@ async function streamReportPdf(res, query) {
 
   drawTableGrid(doc, currentY, finalRowHeight);
   doc.moveTo(margin, currentY + finalRowHeight).lineTo(margin + tableWidth, currentY + finalRowHeight).stroke();
+
+  // Advances Summary
+  const advances = data.entries.filter(e => e.type === "expense" && e.category === "AVANCE");
+  if (advances.length > 0) {
+    const advancesByEmployee = advances.reduce((acc, a) => {
+      const name = a.employeeName || "Inconnu";
+      acc[name] = (acc[name] || 0) + a.amount;
+      return acc;
+    }, {});
+
+    const sortedEmployees = Object.keys(advancesByEmployee).sort();
+
+    doc.addPage();
+    pageNumber++;
+    doc.font("Times-Bold").fontSize(14).text("RÉCAPITULATIF DES AVANCES", margin, 50, { align: "center" });
+    doc.fontSize(10).text(`Page ${pageNumber}`, 500, 50, { align: "right" });
+    
+    let advY = 90;
+    const advColWidths = { name: 300, amount: 150 };
+    const advColPositions = { name: margin, amount: margin + advColWidths.name };
+
+    // Header
+    doc.fontSize(11).rect(margin, advY, advColWidths.name + advColWidths.amount, 25).stroke();
+    doc.text("Nom de l'employé", advColPositions.name + 10, advY + 7);
+    doc.text("Montant Total (TND)", advColPositions.amount, advY + 7, { width: advColWidths.amount, align: "center" });
+    
+    advY += 25;
+    doc.font("Times-Roman").fontSize(10);
+
+    sortedEmployees.forEach(name => {
+      if (advY > 700) {
+        doc.addPage();
+        pageNumber++;
+        advY = 50;
+      }
+      const total = advancesByEmployee[name];
+      doc.rect(margin, advY, advColWidths.name + advColWidths.amount, 22).stroke();
+      doc.text(name, advColPositions.name + 10, advY + 6);
+      doc.text(total.toFixed(3), advColPositions.amount, advY + 6, { width: advColWidths.amount, align: "center" });
+      advY += 22;
+    });
+
+    const totalAdvances = Object.values(advancesByEmployee).reduce((a, b) => a + b, 0);
+    doc.font("Times-Bold").rect(margin, advY, advColWidths.name + advColWidths.amount, 25).stroke();
+    doc.text("TOTAL DES AVANCES :", advColPositions.name, advY + 7, { width: advColWidths.name - 10, align: "right" });
+    doc.text(totalAdvances.toFixed(3), advColPositions.amount, advY + 7, { width: advColWidths.amount, align: "center" });
+  }
 
   doc.end();
 }

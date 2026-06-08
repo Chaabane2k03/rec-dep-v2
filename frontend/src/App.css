@@ -525,3 +525,42 @@ th {
     align-items: stretch;
   }
 }
+
+.advances-group-viz {
+  grid-column: 1 / -1;
+  background: #fdf2f8;
+  border-color: #fbcfe8;
+}
+
+.advances-group-viz h2 {
+  color: #9d174d;
+  margin-bottom: 16px;
+}
+
+.advances-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 14px;
+}
+
+.advance-item {
+  background: #fff;
+  border: 1px solid #fbcfe8;
+  border-radius: 10px;
+  padding: 12px 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  box-shadow: 0 4px 6px rgba(157, 23, 77, 0.05);
+}
+
+.advance-item .employee-name {
+  font-weight: 700;
+  color: #831843;
+}
+
+.advance-item .total-amount {
+  font-weight: 800;
+  color: #be185d;
+  font-size: 1.1rem;
+}

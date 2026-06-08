@@ -27,6 +27,7 @@ function normalizeExpense(expense) {
     reason: expense.reason,
     hasInvoice: expense.hasInvoice,
     category: expense.category,
+    employeeName: expense.employeeName,
     createdAt: expense.createdAt,
     updatedAt: expense.updatedAt,
   };
@@ -76,7 +77,7 @@ async function listEntries(query) {
   let entries = [...incomes.map(normalizeIncome), ...expenses.map(normalizeExpense)].sort(
     (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime(),
   );
-// ... rest of listEntries logic unchanged
+
   if (query.type === "income" || query.type === "expense") {
     entries = entries.filter((entry) => entry.type === query.type);
   }
@@ -146,6 +147,7 @@ async function createExpense(data) {
       reason: data.reason,
       hasInvoice: data.hasInvoice,
       category: data.category,
+      employeeName: data.employeeName,
     },
   });
   return normalizeExpense(expense);
@@ -160,6 +162,7 @@ async function updateExpense(id, data) {
       reason: data.reason,
       hasInvoice: data.hasInvoice,
       category: data.category,
+      employeeName: data.employeeName,
     },
   });
   return normalizeExpense(expense);
@@ -185,6 +188,8 @@ async function getSummary(query) {
         }
         if (item.category === "EXCEPTIONAL") {
           acc.expenseExceptional += item.amount;
+        } else if (item.category === "AVANCE") {
+          acc.expenseAvance += item.amount;
         } else {
           acc.expenseStandard += item.amount;
         }
@@ -199,6 +204,7 @@ async function getSummary(query) {
       expenseWithoutInvoice: 0,
       expenseStandard: 0,
       expenseExceptional: 0,
+      expenseAvance: 0,
     },
   );
 
@@ -212,6 +218,15 @@ async function getSummary(query) {
   };
 }
 
+async function getUniqueEmployees() {
+  const employees = await prisma.expense.findMany({
+    where: { category: "AVANCE", employeeName: { not: null } },
+    select: { employeeName: true },
+    distinct: ["employeeName"],
+  });
+  return employees.map(e => e.employeeName).filter(Boolean).sort();
+}
+
 module.exports = {
   listEntries,
   createIncome,
@@ -221,4 +236,5 @@ module.exports = {
   updateExpense,
   deleteExpense,
   getSummary,
+  getUniqueEmployees,
 };
