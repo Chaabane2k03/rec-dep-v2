@@ -26,14 +26,61 @@ function formatTnd(amount) {
   return `${Number(amount).toFixed(3)} TND`;
 }
 
+function formatDay(date) {
+  return dayjs(date)
+    .format("dddd D MMMM YYYY")
+    .replace(/^\w/, (c) => c.toUpperCase());
+}
+
+function expenseCategoryLabel(category) {
+  if (category === "EXCEPTIONAL") return "Exceptionnelle";
+  if (category === "AVANCE") return "Avance";
+  return "Standard";
+}
+
+function RecentEntryCard({ label, entry, accent, onAdd, addLabel, loading }) {
+  return (
+    <article className={`card recent-card recent-${accent}`}>
+      <div className="recent-card-head">
+        <span className={`recent-icon recent-icon-${accent}`} aria-hidden="true">
+          {accent === "income" ? "↑" : "↓"}
+        </span>
+        <div>
+          <h3>{label}</h3>
+          <p className="recent-day">{entry ? formatDay(entry.date) : "—"}</p>
+        </div>
+      </div>
+      {loading ? (
+        <div className="recent-card-body recent-empty">
+          <p>Chargement des dernières opérations…</p>
+        </div>
+      ) : entry ? (
+        <div className="recent-card-body">
+          <p className="recent-amount">{formatTnd(entry.amount)}</p>
+          <p className="recent-reason">{entry.reason}</p>
+          <p className="recent-details">
+            {entry.type === "income"
+              ? `TPE : ${formatTnd(entry.tpeAmount)} · Brut : ${formatTnd(entry.amount + entry.tpeAmount)}`
+              : `${expenseCategoryLabel(entry.category)}${entry.hasInvoice ? " · Avec facture" : ""}${entry.employeeName ? ` · ${entry.employeeName}` : ""}`}
+          </p>
+          <p className="recent-added">Ajoutée le {dayjs(entry.createdAt).format("DD/MM/YYYY [à] HH:mm")}</p>
+        </div>
+      ) : (
+        <div className="recent-card-body recent-empty">
+          <p>Aucune opération enregistrée pour le moment.</p>
+          <button className="btn btn-secondary btn-sm" onClick={onAdd}>{addLabel}</button>
+        </div>
+      )}
+    </article>
+  );
+}
+
 function App() {
   const [activeView, setActiveView] = useState("landing");
   const [period, setPeriod] = useState("month");
   const [date, setDate] = useState(dayjs().format("YYYY-MM-DD"));
   const [startDate, setStartDate] = useState(dayjs().startOf("month").format("YYYY-MM-DD"));
   const [endDate, setEndDate] = useState(dayjs().endOf("month").format("YYYY-MM-DD"));
-  const [invoiceFilter, setInvoiceFilter] = useState("all");
-  const [expenseCategoryFilter, setExpenseCategoryFilter] = useState("all");
   const [entryTypeFilter, setEntryTypeFilter] = useState("all");
   const [entryReasonFilter, setEntryReasonFilter] = useState("");
   const [entries, setEntries] = useState([]);
@@ -50,6 +97,15 @@ function App() {
   // PDF specific filters
   const [pdfExpenseCategories, setPdfExpenseCategories] = useState(["STANDARD", "EXCEPTIONAL", "AVANCE"]);
 
+  // Table pagination & sorting
+  const [entryPage, setEntryPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [sortOrder, setSortOrder] = useState("asc");
+  const [pagination, setPagination] = useState({ total: 0, page: 1, pageSize: 20, totalPages: 1 });
+  // Landing "dernières opérations"
+  const [recent, setRecent] = useState({ income: null, expense: null });
+  const [recentLoading, setRecentLoading] = useState(true);
+
   const periodDisplay = useMemo(() => {
     if (period === "day") return dayjs(date).format("DD MMMM YYYY");
     if (period === "week") {
@@ -62,35 +118,45 @@ function App() {
   }, [period, date, startDate, endDate]);
 
   const fetchEmployees = useCallback(async () => {
-    try {
-      const res = await api.get("/employees");
-      setEmployees(res.data);
-    } catch (err) {
-      console.error("Erreur lors de la récupération des employés", err);
-    }
+    const res = await api.get("/employees");
+    return res.data;
   }, []);
 
   const requestData = useCallback(async () => {
-    const params = {
+    const baseParams = {
       period,
       date,
-      invoice: invoiceFilter,
-      expenseCategory: expenseCategoryFilter,
     };
     if (period === "range") {
-      params.startDate = startDate;
-      params.endDate = endDate;
+      baseParams.startDate = startDate;
+      baseParams.endDate = endDate;
     }
-    const [entriesRes, summaryRes] = await Promise.all([
-      api.get("/entries", { params }),
-      api.get("/summary", { params }),
-      fetchEmployees(),
+    const entriesParams = { ...baseParams };
+    if (activeView === "entry") {
+      entriesParams.page = entryPage;
+      entriesParams.pageSize = pageSize;
+      entriesParams.sortBy = "date";
+      entriesParams.sortOrder = sortOrder;
+      if (entryTypeFilter !== "all") entriesParams.type = entryTypeFilter;
+      if (entryReasonFilter.trim()) entriesParams.reason = entryReasonFilter.trim();
+    }
+    const [entriesRes, summaryRes, employees] = await Promise.all([
+      api.get("/entries", { params: entriesParams }),
+      api.get("/summary", { params: baseParams }),
+      fetchEmployees().catch(() => []),
     ]);
     return {
       entries: entriesRes.data.entries,
       totals: summaryRes.data.totals,
+      employees,
+      pagination: {
+        total: entriesRes.data.total,
+        page: entriesRes.data.page,
+        pageSize: entriesRes.data.pageSize,
+        totalPages: entriesRes.data.totalPages,
+      },
     };
-  }, [period, date, invoiceFilter, expenseCategoryFilter, startDate, endDate, fetchEmployees]);
+  }, [period, date, startDate, endDate, fetchEmployees, activeView, entryPage, pageSize, sortOrder, entryTypeFilter, entryReasonFilter]);
 
   const refreshData = async () => {
     setLoading(true);
@@ -99,6 +165,8 @@ function App() {
       const data = await requestData();
       setEntries(data.entries);
       setSummary(data.totals);
+      setEmployees(data.employees);
+      setPagination(data.pagination);
     } catch (err) {
       setError(err.response?.data?.message || "Erreur lors du chargement des données.");
     } finally {
@@ -113,6 +181,8 @@ function App() {
         if (cancelled) return;
         setEntries(data.entries);
         setSummary(data.totals);
+        setEmployees(data.employees);
+        setPagination(data.pagination);
       })
       .catch((err) => {
         if (cancelled) return;
@@ -123,6 +193,23 @@ function App() {
       });
     return () => { cancelled = true; };
   }, [requestData]);
+
+  useEffect(() => {
+    if (activeView !== "landing") return;
+    let cancelled = false;
+    api
+      .get("/recent")
+      .then((res) => {
+        if (!cancelled) setRecent(res.data);
+      })
+      .catch((err) => {
+        if (!cancelled) console.error("Erreur lors de la récupération des dernières opérations", err);
+      })
+      .finally(() => {
+        if (!cancelled) setRecentLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [activeView]);
 
   const advancesSummary = useMemo(() => {
     const advances = entries.filter(e => e.type === "expense" && e.category === "AVANCE");
@@ -297,7 +384,6 @@ function App() {
         params: {
           startDate: period === "range" ? startDate : dayjs(date).startOf(period).format("YYYY-MM-DD"),
           endDate: period === "range" ? endDate : dayjs(date).endOf(period).format("YYYY-MM-DD"),
-          invoice: invoiceFilter,
           expenseCategory: pdfExpenseCategories.join(","),
         },
         responseType: "blob",
@@ -323,15 +409,15 @@ function App() {
     );
   };
 
-  const filteredEntryRows = useMemo(() => {
-    return entries.filter((entry) => {
-      const typeMatch = entryTypeFilter === "all" || entry.type === entryTypeFilter;
-      const reasonMatch =
-        !entryReasonFilter.trim() ||
-        entry.reason.toLowerCase().includes(entryReasonFilter.trim().toLowerCase());
-      return typeMatch && reasonMatch;
-    });
-  }, [entries, entryTypeFilter, entryReasonFilter]);
+  const toggleDateSort = () => {
+    setSortOrder((prev) => (prev === "asc" ? "desc" : "asc"));
+    setEntryPage(1);
+  };
+
+  const handlePageSizeChange = (event) => {
+    setPageSize(Number(event.target.value));
+    setEntryPage(1);
+  };
 
   return (
     <main className="app-shell">
@@ -354,11 +440,48 @@ function App() {
           <div className="hero">
             <p className="eyebrow">Restaurant Sidi Ali</p>
             <h1>Gestion intuitive & Rapports PDF professionnels.</h1>
+            <p className="section-description">
+              Suivez vos recettes et dépenses jour après jour, filtrez par période et générez des rapports PDF en un clic.
+            </p>
             <div className="hero-actions">
               <button className="btn btn-primary" onClick={() => setActiveView("entry")}>Aller à la saisie</button>
               <button className="btn btn-secondary" onClick={() => setActiveView("visualization")}>Voir les analyses</button>
             </div>
           </div>
+
+          <section className="card recent-section">
+            <header className="recent-header">
+              <div>
+                <p className="eyebrow">Activité récente</p>
+                <h2>Mes dernières opérations</h2>
+              </div>
+              {recentLoading && <span className="loading">Chargement…</span>}
+            </header>
+            <div className="recent-grid">
+              <RecentEntryCard
+                label="Dernière recette ajoutée"
+                entry={recent.income}
+                accent="income"
+                loading={recentLoading}
+                addLabel="+ Ajouter une recette"
+                onAdd={() => {
+                  setActiveView("entry");
+                  openCreateModal("income");
+                }}
+              />
+              <RecentEntryCard
+                label="Dernière dépense ajoutée"
+                entry={recent.expense}
+                accent="expense"
+                loading={recentLoading}
+                addLabel="+ Ajouter une dépense"
+                onAdd={() => {
+                  setActiveView("entry");
+                  openCreateModal("expense");
+                }}
+              />
+            </div>
+          </section>
         </section>
       )}
 
@@ -409,7 +532,7 @@ function App() {
           <section className="card filters">
             <div className="grid">
               <label>Période
-                <select value={period} onChange={(e) => setPeriod(e.target.value)}>
+                <select value={period} onChange={(e) => { setPeriod(e.target.value); setEntryPage(1); }}>
                   <option value="day">Jour</option>
                   <option value="week">Semaine</option>
                   <option value="month">Mois</option>
@@ -418,24 +541,24 @@ function App() {
               </label>
               {period !== "range" ? (
                 <label>Date de référence
-                  <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+                  <input type="date" value={date} onChange={(e) => { setDate(e.target.value); setEntryPage(1); }} />
                 </label>
               ) : (
                 <>
-                  <label>Du <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} /></label>
-                  <label>Au <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} /></label>
+                  <label>Du <input type="date" value={startDate} onChange={(e) => { setStartDate(e.target.value); setEntryPage(1); }} /></label>
+                  <label>Au <input type="date" value={endDate} onChange={(e) => { setEndDate(e.target.value); setEntryPage(1); }} /></label>
                 </>
               )}
               {activeView === "entry" && (
                 <>
                   <label>Type
-                    <select value={entryTypeFilter} onChange={(e) => setEntryTypeFilter(e.target.value)}>
+                    <select value={entryTypeFilter} onChange={(e) => { setEntryTypeFilter(e.target.value); setEntryPage(1); }}>
                       <option value="all">Tous</option>
                       <option value="income">Recettes</option>
                       <option value="expense">Dépenses</option>
                     </select>
                   </label>
-                  <label>Recherche <input type="text" value={entryReasonFilter} onChange={(e) => setEntryReasonFilter(e.target.value)} placeholder="Motif..." /></label>
+                  <label>Recherche <input type="text" value={entryReasonFilter} onChange={(e) => { setEntryReasonFilter(e.target.value); setEntryPage(1); }} placeholder="Motif..." /></label>
                 </>
               )}
             </div>
@@ -443,11 +566,22 @@ function App() {
 
           {activeView === "entry" && (
             <section className="card">
+              {loading && <p className="loading">Chargement…</p>}
               <div className="table-scroll">
                 <table>
                   <thead>
                     <tr>
-                      <th>Date</th>
+                      <th>
+                        <button
+                          type="button"
+                          className="sort-btn"
+                          onClick={toggleDateSort}
+                          aria-label={`Trier par date (${sortOrder === "asc" ? "croissant" : "décroissant"})`}
+                          title="Trier par date"
+                        >
+                          Date {sortOrder === "asc" ? "↑" : "↓"}
+                        </button>
+                      </th>
                       <th>Type</th>
                       <th>Montant</th>
                       <th>Motif</th>
@@ -456,7 +590,7 @@ function App() {
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredEntryRows.map((entry) => (
+                    {entries.map((entry) => (
                       <tr key={`${entry.type}-${entry.id}`}>
                         <td>{dayjs(entry.date).format("DD/MM/YY")}</td>
                         <td>{entry.type === "income" ? "Recette" : "Dépense"}</td>
@@ -476,6 +610,43 @@ function App() {
                   </tbody>
                 </table>
               </div>
+              {!loading && entries.length === 0 && (
+                <p className="empty-cell">Aucune opération sur cette période.</p>
+              )}
+              <footer className="table-footer">
+                <p className="pagination-info">
+                  {pagination.total > 0
+                    ? `${(pagination.page - 1) * pagination.pageSize + 1}–${Math.min(pagination.page * pagination.pageSize, pagination.total)} sur ${pagination.total} opération${pagination.total > 1 ? "s" : ""}`
+                    : "Aucune opération"}
+                </p>
+                <div className="pagination-controls">
+                  <label className="page-size-label">
+                    Par page
+                    <select value={pageSize} onChange={handlePageSizeChange}>
+                      <option value={10}>10</option>
+                      <option value={20}>20</option>
+                      <option value={50}>50</option>
+                    </select>
+                  </label>
+                  <div className="pagination-buttons">
+                    <button
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => setEntryPage((p) => Math.max(1, p - 1))}
+                      disabled={busy || entryPage <= 1}
+                    >
+                      ← Précédent
+                    </button>
+                    <span className="pagination-page">Page {pagination.page} / {pagination.totalPages}</span>
+                    <button
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => setEntryPage((p) => Math.min(pagination.totalPages, p + 1))}
+                      disabled={busy || entryPage >= pagination.totalPages}
+                    >
+                      Suivant →
+                    </button>
+                  </div>
+                </div>
+              </footer>
             </section>
           )}
 

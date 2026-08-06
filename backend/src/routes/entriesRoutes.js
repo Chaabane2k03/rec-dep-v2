@@ -8,6 +8,7 @@ const {
   updateExpense,
   deleteExpense,
   getSummary,
+  getRecentEntries,
   getUniqueEmployees,
 } = require("../services/entriesService");
 const { streamReportPdf } = require("../services/pdfService");
@@ -27,6 +28,15 @@ router.get("/entries", async (req, res, next) => {
 router.get("/summary", async (req, res, next) => {
   try {
     const result = await getSummary(req.query);
+    res.json(result);
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get("/recent", async (req, res, next) => {
+  try {
+    const result = await getRecentEntries();
     res.json(result);
   } catch (error) {
     next(error);

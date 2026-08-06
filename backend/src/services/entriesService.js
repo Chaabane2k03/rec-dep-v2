@@ -43,7 +43,14 @@ function toDateOrFail(raw) {
   return date;
 }
 
-async function listEntries(query) {
+function parsePositiveInt(value, fallback, { min = 1, max = Infinity } = {}) {
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < min) return fallback;
+  return Math.min(parsed, max);
+}
+
+async function listEntries(query, options = {}) {
+  const { paginate = true } = options;
   const period = normalizePeriod(query.period);
   const { start, end } = buildDateRange({
     period,
@@ -74,9 +81,13 @@ async function listEntries(query) {
     }),
   ]);
 
-  let entries = [...incomes.map(normalizeIncome), ...expenses.map(normalizeExpense)].sort(
-    (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime(),
-  );
+  const sortBy = query.sortBy === "createdAt" ? "createdAt" : "date";
+  const sortFactor = query.sortOrder === "desc" ? -1 : 1;
+
+  let entries = [...incomes.map(normalizeIncome), ...expenses.map(normalizeExpense)].sort((a, b) => {
+    const timeDiff = new Date(a[sortBy]).getTime() - new Date(b[sortBy]).getTime();
+    return timeDiff * sortFactor || a.id - b.id;
+  });
 
   if (query.type === "income" || query.type === "expense") {
     entries = entries.filter((entry) => entry.type === query.type);
@@ -91,10 +102,41 @@ async function listEntries(query) {
     }
   }
 
+  if (query.reason) {
+    const needle = String(query.reason).trim().toLowerCase();
+    if (needle) {
+      entries = entries.filter((entry) => entry.reason.toLowerCase().includes(needle));
+    }
+  }
+
+  const total = entries.length;
+
+  const hasPagination =
+    paginate &&
+    query.pageSize !== undefined &&
+    query.pageSize !== null &&
+    query.pageSize !== "";
+
+  let page = 1;
+  let pageSize = 0;
+  let totalPages = 1;
+
+  if (hasPagination) {
+    pageSize = parsePositiveInt(query.pageSize, 20, { max: 100 });
+    page = parsePositiveInt(query.page, 1);
+    totalPages = Math.max(1, Math.ceil(total / pageSize));
+    page = Math.min(page, totalPages);
+    entries = entries.slice((page - 1) * pageSize, page * pageSize);
+  }
+
   return {
     period,
     range: { start, end },
     entries,
+    total,
+    page,
+    pageSize: hasPagination ? pageSize : total,
+    totalPages,
   };
 }
 
@@ -173,7 +215,7 @@ async function deleteExpense(id) {
 }
 
 async function getSummary(query) {
-  const { entries, range, period } = await listEntries(query);
+  const { entries, range, period } = await listEntries(query, { paginate: false });
   const totals = entries.reduce(
     (acc, item) => {
       if (item.type === "income") {
@@ -218,6 +260,17 @@ async function getSummary(query) {
   };
 }
 
+async function getRecentEntries() {
+  const [income, expense] = await Promise.all([
+    prisma.income.findFirst({ orderBy: { createdAt: "desc" } }),
+    prisma.expense.findFirst({ orderBy: { createdAt: "desc" } }),
+  ]);
+  return {
+    income: income ? normalizeIncome(income) : null,
+    expense: expense ? normalizeExpense(expense) : null,
+  };
+}
+
 async function getUniqueEmployees() {
   const employees = await prisma.expense.findMany({
     where: { category: "AVANCE", employeeName: { not: null } },
@@ -236,5 +289,6 @@ module.exports = {
   updateExpense,
   deleteExpense,
   getSummary,
+  getRecentEntries,
   getUniqueEmployees,
 };
