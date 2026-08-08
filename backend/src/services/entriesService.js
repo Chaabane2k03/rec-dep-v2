@@ -261,13 +261,21 @@ async function getSummary(query) {
 }
 
 async function getRecentEntries() {
-  const [income, expense] = await Promise.all([
+  const [incomeByDate, expenseByDate, incomeByCreatedAt, expenseByCreatedAt] = await Promise.all([
+    prisma.income.findFirst({ orderBy: { date: "desc" } }),
+    prisma.expense.findFirst({ orderBy: { date: "desc" } }),
     prisma.income.findFirst({ orderBy: { createdAt: "desc" } }),
     prisma.expense.findFirst({ orderBy: { createdAt: "desc" } }),
   ]);
   return {
-    income: income ? normalizeIncome(income) : null,
-    expense: expense ? normalizeExpense(expense) : null,
+    byDate: {
+      income: incomeByDate ? normalizeIncome(incomeByDate) : null,
+      expense: expenseByDate ? normalizeExpense(expenseByDate) : null,
+    },
+    byAddedAt: {
+      income: incomeByCreatedAt ? normalizeIncome(incomeByCreatedAt) : null,
+      expense: expenseByCreatedAt ? normalizeExpense(expenseByCreatedAt) : null,
+    },
   };
 }
 
