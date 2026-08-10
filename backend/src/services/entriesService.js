@@ -1,4 +1,5 @@
 const prisma = require("../prisma");
+const dayjs = require("dayjs");
 const { buildDateRange, normalizePeriod } = require("../utils/dateRange");
 
 function parseAmount(value) {
@@ -140,6 +141,30 @@ async function listEntries(query, options = {}) {
   };
 }
 
+async function assertPreviousDayIncomeExists(date, excludeId = null) {
+  const target = dayjs(date);
+  const previous = target.subtract(1, "day");
+  const wherePrev = {
+    date: { gte: previous.startOf("day").toDate(), lte: previous.endOf("day").toDate() },
+  };
+  if (excludeId != null) {
+    wherePrev.NOT = { id: Number(excludeId) };
+  }
+
+  const prevCount = await prisma.income.count({ where: wherePrev });
+  if (prevCount > 0) return;
+
+  const whereAny = excludeId != null ? { NOT: { id: Number(excludeId) } } : {};
+  const otherCount = await prisma.income.count({ where: whereAny });
+  if (otherCount === 0) return;
+
+  const error = new Error(
+    `Impossible d'ajouter une recette le ${target.format("DD/MM/YYYY")} : ajoutez d'abord au moins une recette la veille (${previous.format("DD/MM/YYYY")}).`
+  );
+  error.statusCode = 400;
+  throw error;
+}
+
 async function createIncome(data) {
   const cashAmount = data.amount - data.tpeAmount;
   if (cashAmount < 0) {
@@ -147,11 +172,13 @@ async function createIncome(data) {
     error.statusCode = 400;
     throw error;
   }
+  const date = toDateOrFail(data.date);
+  await assertPreviousDayIncomeExists(date);
   const income = await prisma.income.create({
     data: {
       amount: cashAmount,
       tpeAmount: data.tpeAmount,
-      date: toDateOrFail(data.date),
+      date,
       reason: data.reason,
     },
   });
@@ -165,12 +192,14 @@ async function updateIncome(id, data) {
     error.statusCode = 400;
     throw error;
   }
+  const date = toDateOrFail(data.date);
+  await assertPreviousDayIncomeExists(date, id);
   const income = await prisma.income.update({
     where: { id: Number(id) },
     data: {
       amount: cashAmount,
       tpeAmount: data.tpeAmount,
-      date: toDateOrFail(data.date),
+      date,
       reason: data.reason,
     },
   });
