@@ -38,6 +38,29 @@ function expenseCategoryLabel(category) {
   return "Standard";
 }
 
+function SortIcon({ direction }) {
+  return (
+    <svg className="sort-icon" width="10" height="10" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        className={`sort-arrow ${direction === "asc" ? "sort-arrow-active" : ""}`}
+        d="M6 15l6-6 6 6"
+        stroke="currentColor"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        className={`sort-arrow ${direction === "desc" ? "sort-arrow-active" : ""}`}
+        d="M6 9l6 6 6-6"
+        stroke="currentColor"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 function RecentEntryCard({ label, entry, accent, onAdd, addLabel, loading }) {
   return (
     <article className={`card recent-card recent-${accent}`}>
@@ -47,7 +70,7 @@ function RecentEntryCard({ label, entry, accent, onAdd, addLabel, loading }) {
         </span>
         <div>
           <h3>{label}</h3>
-          <p className="recent-day">{entry ? formatDay(entry.date) : "—"}</p>
+          <p className="recent-day">{entry ? `Opération du ${formatDay(entry.date)}` : "—"}</p>
         </div>
       </div>
       {loading ? (
@@ -103,7 +126,10 @@ function App() {
   const [sortOrder, setSortOrder] = useState("asc");
   const [pagination, setPagination] = useState({ total: 0, page: 1, pageSize: 20, totalPages: 1 });
   // Landing "dernières opérations"
-  const [recent, setRecent] = useState({ income: null, expense: null });
+  const [recent, setRecent] = useState({
+    byDate: { income: null, expense: null },
+    byAddedAt: { income: null, expense: null },
+  });
   const [recentLoading, setRecentLoading] = useState(true);
 
   const periodDisplay = useMemo(() => {
@@ -457,29 +483,61 @@ function App() {
               </div>
               {recentLoading && <span className="loading">Chargement…</span>}
             </header>
-            <div className="recent-grid">
-              <RecentEntryCard
-                label="Dernière recette ajoutée"
-                entry={recent.income}
-                accent="income"
-                loading={recentLoading}
-                addLabel="+ Ajouter une recette"
-                onAdd={() => {
-                  setActiveView("entry");
-                  openCreateModal("income");
-                }}
-              />
-              <RecentEntryCard
-                label="Dernière dépense ajoutée"
-                entry={recent.expense}
-                accent="expense"
-                loading={recentLoading}
-                addLabel="+ Ajouter une dépense"
-                onAdd={() => {
-                  setActiveView("entry");
-                  openCreateModal("expense");
-                }}
-              />
+            <div className="recent-groups">
+              <div className="recent-group">
+                <h3 className="recent-group-title">Par date de l'opération</h3>
+                <div className="recent-grid">
+                  <RecentEntryCard
+                    label="Dernière recette"
+                    entry={recent.byDate.income}
+                    accent="income"
+                    loading={recentLoading}
+                    addLabel="+ Ajouter une recette"
+                    onAdd={() => {
+                      setActiveView("entry");
+                      openCreateModal("income");
+                    }}
+                  />
+                  <RecentEntryCard
+                    label="Dernière dépense"
+                    entry={recent.byDate.expense}
+                    accent="expense"
+                    loading={recentLoading}
+                    addLabel="+ Ajouter une dépense"
+                    onAdd={() => {
+                      setActiveView("entry");
+                      openCreateModal("expense");
+                    }}
+                  />
+                </div>
+              </div>
+              <div className="recent-group">
+                <h3 className="recent-group-title">Par date d'ajout</h3>
+                <div className="recent-grid">
+                  <RecentEntryCard
+                    label="Dernière recette"
+                    entry={recent.byAddedAt.income}
+                    accent="income"
+                    loading={recentLoading}
+                    addLabel="+ Ajouter une recette"
+                    onAdd={() => {
+                      setActiveView("entry");
+                      openCreateModal("income");
+                    }}
+                  />
+                  <RecentEntryCard
+                    label="Dernière dépense"
+                    entry={recent.byAddedAt.expense}
+                    accent="expense"
+                    loading={recentLoading}
+                    addLabel="+ Ajouter une dépense"
+                    onAdd={() => {
+                      setActiveView("entry");
+                      openCreateModal("expense");
+                    }}
+                  />
+                </div>
+              </div>
             </div>
           </section>
         </section>
@@ -577,9 +635,10 @@ function App() {
                           className="sort-btn"
                           onClick={toggleDateSort}
                           aria-label={`Trier par date (${sortOrder === "asc" ? "croissant" : "décroissant"})`}
-                          title="Trier par date"
+                          title={`Trier par date (${sortOrder === "asc" ? "croissant" : "décroissant"})`}
                         >
-                          Date {sortOrder === "asc" ? "↑" : "↓"}
+                          <SortIcon direction={sortOrder} />
+                          Date
                         </button>
                       </th>
                       <th>Type</th>
