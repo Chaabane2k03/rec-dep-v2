@@ -261,22 +261,25 @@ async function getSummary(query) {
           acc.expenseExceptional += item.amount;
         } else if (item.category === "AVANCE") {
           acc.expenseAvance += item.amount;
-        } else {
-          acc.expenseStandard += item.amount;
-        }
+      } else if (item.category === "VERSEMENT") {
+        acc.expenseVersement += item.amount;
+      } else {
+        acc.expenseStandard += item.amount;
       }
-      return acc;
-    },
-    {
-      totalIncome: 0,
-      totalTpe: 0,
-      totalExpense: 0,
-      expenseWithInvoice: 0,
-      expenseWithoutInvoice: 0,
-      expenseStandard: 0,
-      expenseExceptional: 0,
-      expenseAvance: 0,
-    },
+    }
+    return acc;
+  },
+  {
+    totalIncome: 0,
+    totalTpe: 0,
+    totalExpense: 0,
+    expenseWithInvoice: 0,
+    expenseWithoutInvoice: 0,
+    expenseStandard: 0,
+    expenseExceptional: 0,
+    expenseAvance: 0,
+    expenseVersement: 0,
+  },
   );
 
   return {

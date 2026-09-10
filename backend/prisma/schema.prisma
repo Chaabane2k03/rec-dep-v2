@@ -16,6 +16,7 @@ enum ExpenseCategory {
   STANDARD
   EXCEPTIONAL
   AVANCE
+  VERSEMENT
 }
 
 model Income {

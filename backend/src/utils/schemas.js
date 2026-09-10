@@ -16,7 +16,7 @@ const incomeSchema = baseEntrySchema.extend({
 
 const expenseSchema = baseEntrySchema.extend({
   hasInvoice: z.coerce.boolean(),
-  category: z.enum(["STANDARD", "EXCEPTIONAL", "AVANCE"]).default("STANDARD"),
+  category: z.enum(["STANDARD", "EXCEPTIONAL", "AVANCE", "VERSEMENT"]).default("STANDARD"),
   employeeName: z.string().trim().nullable().optional(),
 }).refine(data => {
   if (data.category === "AVANCE" && (!data.employeeName || data.employeeName.length < 2)) {

@@ -35,6 +35,7 @@ function formatDay(date) {
 function expenseCategoryLabel(category) {
   if (category === "EXCEPTIONAL") return "Exceptionnelle";
   if (category === "AVANCE") return "Avance";
+  if (category === "VERSEMENT") return "Versement";
   return "Standard";
 }
 
@@ -120,7 +121,7 @@ function App() {
   const [selectedEmployee, setSelectedEmployee] = useState("all");
   
   // PDF specific filters
-  const [pdfExpenseCategories, setPdfExpenseCategories] = useState(["STANDARD", "EXCEPTIONAL", "AVANCE"]);
+  const [pdfExpenseCategories, setPdfExpenseCategories] = useState(["STANDARD", "EXCEPTIONAL", "AVANCE", "VERSEMENT"]);
 
   // Table pagination & sorting
   const [entryPage, setEntryPage] = useState(1);
@@ -280,12 +281,16 @@ function App() {
     const grouped = entries.reduce((acc, entry) => {
       const key = dayjs(entry.date).format("DD/MM");
       if (!acc[key]) {
-        acc[key] = { income: 0, expense: 0 };
+        acc[key] = { income: 0, expense: 0, versement: 0 };
       }
       if (entry.type === "income") {
         acc[key].income += entry.amount;
       } else {
-        acc[key].expense += entry.amount;
+        if (entry.category === "VERSEMENT") {
+          acc[key].versement += entry.amount;
+        } else {
+          acc[key].expense += entry.amount;
+        }
       }
       return acc;
     }, {});
@@ -294,6 +299,7 @@ function App() {
       label,
       income: grouped[label].income,
       expense: grouped[label].expense,
+      versement: grouped[label].versement,
     }));
 
     points.sort((a, b) => {
@@ -304,7 +310,8 @@ function App() {
 
     let running = 0;
     return points.map((point) => {
-      running += point.income - point.expense;
+      // For cumulative available cash, subtract both expenses and versements
+      running += point.income - point.expense - point.versement;
       return { ...point, cumulativeBalance: running };
     });
   }, [entries]);
@@ -332,6 +339,7 @@ function App() {
       width, height,
       incomePoints: buildPoints("income"),
       expensePoints: buildPoints("expense"),
+      versementPoints: buildPoints("versement"),
       balancePoints: buildPoints("cumulativeBalance"),
       zeroY: getY(0),
       labels: timelineSeries.map((p, i) => ({ label: p.label, x: getX(i) })),
@@ -624,6 +632,13 @@ function App() {
                   >
                     Avance
                   </button>
+                  <button 
+                    type="button"
+                    className={`pill ${pdfExpenseCategories.includes("VERSEMENT") ? "active" : ""}`}
+                    onClick={() => togglePdfCategory("VERSEMENT")}
+                  >
+                    Versement
+                  </button>
                 </div>
                 <button className="btn btn-primary" onClick={downloadPdf} disabled={busy}>Générer PDF</button>
               </div>
@@ -707,7 +722,7 @@ function App() {
                         <td>
                           {entry.type === "income" 
                             ? `TPE: ${formatTnd(entry.tpeAmount)}`
-                            : `${entry.category === "EXCEPTIONAL" ? "Exc." : entry.category === "AVANCE" ? "Avance" : "Std."} ${entry.hasInvoice ? "(Fact.)" : ""} ${entry.employeeName ? `[${entry.employeeName}]` : ""}`}
+                            : `${entry.category === "EXCEPTIONAL" ? "Exc." : entry.category === "AVANCE" ? "Avance" : entry.category === "VERSEMENT" ? "Vers." : "Std."} ${entry.hasInvoice ? "(Fact.)" : ""} ${entry.employeeName ? `[${entry.employeeName}]` : ""}`}
                         </td>
                         <td className="row-actions">
                           <button className="btn btn-secondary btn-sm" onClick={() => openEditModal(entry)}>Mod.</button>
@@ -776,6 +791,7 @@ function App() {
                     <span>Std: {summary ? formatTnd(summary.expenseStandard) : "0.000"}</span>
                     <span>Exc: {summary ? formatTnd(summary.expenseExceptional) : "0.000"}</span>
                     <span>Avances: {summary ? formatTnd(summary.expenseAvance || 0) : "0.000"}</span>
+                    <span>Versements: {summary ? formatTnd(summary.expenseVersement || 0) : "0.000"}</span>
                   </div>
                 </article>
                 <article className="card stat">
@@ -795,6 +811,7 @@ function App() {
                         <line x1="40" y1={lineChart.zeroY} x2={lineChart.width - 40} y2={lineChart.zeroY} stroke="#e2e8f0" strokeWidth="1" />
                         <polyline className="line line-income" fill="none" points={lineChart.incomePoints} />
                         <polyline className="line line-expense" fill="none" points={lineChart.expensePoints} />
+                        <polyline className="line line-versement" fill="none" points={lineChart.versementPoints} strokeDasharray="2" />
                         <polyline className="line line-balance" fill="none" points={lineChart.balancePoints} strokeDasharray="4" />
                         {lineChart.labels.map((l, i) => (
                           <text key={i} x={l.x} y={lineChart.height - 10} textAnchor="middle" className="axis-label">{l.label}</text>
@@ -803,7 +820,8 @@ function App() {
                       <div className="legend">
                         <span><i className="dot dot-income" /> Recettes</span>
                         <span><i className="dot dot-expense" /> Dépenses</span>
-                        <span><i className="dot dot-balance" style={{ border: '1px dashed #2563eb', background: 'transparent' }} /> Solde cumulé</span>
+                        <span><i className="dot dot-versement" /> Versements (fonds réservés)</span>
+                        <span><i className="dot dot-balance" style={{ border: '1px dashed #2563eb', background: 'transparent' }} /> Solde cumulé (disponible)</span>
                       </div>
                     </div>
                   ) : (
@@ -924,6 +942,7 @@ function App() {
                       <option value="STANDARD">Standard</option>
                       <option value="EXCEPTIONAL">Exceptionelle</option>
                       <option value="AVANCE">Avance</option>
+                      <option value="VERSEMENT">Versement</option>
                     </select>
                   </label>
                   {form.category === "AVANCE" && (
