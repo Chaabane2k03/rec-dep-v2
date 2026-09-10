@@ -116,6 +116,8 @@ function App() {
   const [entryModalOpen, setEntryModalOpen] = useState(false);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  // Avances specific filter
+  const [selectedEmployee, setSelectedEmployee] = useState("all");
   
   // PDF specific filters
   const [pdfExpenseCategories, setPdfExpenseCategories] = useState(["STANDARD", "EXCEPTIONAL", "AVANCE"]);
@@ -157,7 +159,9 @@ function App() {
       baseParams.startDate = startDate;
       baseParams.endDate = endDate;
     }
+
     const entriesParams = { ...baseParams };
+
     if (activeView === "entry") {
       entriesParams.page = entryPage;
       entriesParams.pageSize = pageSize;
@@ -166,11 +170,30 @@ function App() {
       if (entryTypeFilter !== "all") entriesParams.type = entryTypeFilter;
       if (entryReasonFilter.trim()) entriesParams.reason = entryReasonFilter.trim();
     }
+
+    if (activeView === "advances") {
+      // Request only expense entries of category AVANCE
+      entriesParams.page = entryPage;
+      entriesParams.pageSize = pageSize;
+      entriesParams.sortBy = "date";
+      entriesParams.sortOrder = sortOrder;
+      entriesParams.type = "expense";
+      entriesParams.expenseCategory = "AVANCE";
+    }
+
+    // Summary params should reflect the view (for advances we want expense/AVANCE totals)
+    const summaryParams = { ...baseParams };
+    if (activeView === "advances") {
+      summaryParams.type = "expense";
+      summaryParams.expenseCategory = "AVANCE";
+    }
+
     const [entriesRes, summaryRes, employees] = await Promise.all([
       api.get("/entries", { params: entriesParams }),
-      api.get("/summary", { params: baseParams }),
+      api.get("/summary", { params: summaryParams }),
       fetchEmployees().catch(() => []),
     ]);
+
     return {
       entries: entriesRes.data.entries,
       totals: summaryRes.data.totals,
@@ -246,6 +269,12 @@ function App() {
     }, {});
     return Object.entries(grouped).sort((a, b) => b[1] - a[1]);
   }, [entries]);
+
+  const filteredAdvances = useMemo(() => {
+    return entries.filter(e => e.type === "expense" && e.category === "AVANCE" && (selectedEmployee === "all" || (e.employeeName || "Inconnu") === selectedEmployee));
+  }, [entries, selectedEmployee]);
+
+  const totalAdvances = useMemo(() => filteredAdvances.reduce((s, e) => s + e.amount, 0), [filteredAdvances]);
 
   const timelineSeries = useMemo(() => {
     const grouped = entries.reduce((acc, entry) => {
@@ -429,6 +458,25 @@ function App() {
     }
   };
 
+  const downloadAdvancesPdf = async () => {
+    try {
+      setBusy(true);
+      const response = await api.get("/reports/avances/pdf", { responseType: "blob" });
+      const fileUrl = URL.createObjectURL(new Blob([response.data]));
+      const link = document.createElement("a");
+      link.href = fileUrl;
+      link.setAttribute("download", "avances-sidi-ali.pdf");
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(fileUrl);
+    } catch (err) {
+      setError(err.response?.data?.message || "Erreur de génération PDF Avances.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const togglePdfCategory = (cat) => {
     setPdfExpenseCategories(prev => 
       prev.includes(cat) ? prev.filter(c => c !== cat) : [...prev, cat]
@@ -456,6 +504,7 @@ function App() {
           <button className={`nav-btn ${activeView === "landing" ? "active" : ""}`} onClick={() => setActiveView("landing")}>Accueil</button>
           <button className={`nav-btn ${activeView === "entry" ? "active" : ""}`} onClick={() => setActiveView("entry")}>Saisie</button>
           <button className={`nav-btn ${activeView === "visualization" ? "active" : ""}`} onClick={() => setActiveView("visualization")}>Visualisation</button>
+          <button className={`nav-btn ${activeView === "advances" ? "active" : ""}`} onClick={() => setActiveView("advances")}>Avances</button>
         </div>
       </nav>
 
@@ -543,7 +592,7 @@ function App() {
         </section>
       )}
 
-      {(activeView === "entry" || activeView === "visualization") && (
+      {(activeView === "entry" || activeView === "visualization" || activeView === "advances") && (
         <section className="manage">
           <header className="manage-header">
             <div>
@@ -792,6 +841,65 @@ function App() {
               )}
             </>
           )}
+
+          {activeView === "advances" && (
+            <section className="card advances-card">
+              <header className="manage-header">
+                <div>
+                  <p className="eyebrow">Avances</p>
+                  <h1>{periodDisplay}</h1>
+                </div>
+                <div className="header-actions">
+                  <button className="btn btn-primary" onClick={downloadAdvancesPdf} disabled={busy}>Générer PDF Avances</button>
+                </div>
+              </header>
+
+              <section className="card filters">
+                <div className="grid">
+                  <label>Employé
+                    <select value={selectedEmployee} onChange={(e) => setSelectedEmployee(e.target.value)}>
+                      <option value="all">Tous</option>
+                      {employees.map(emp => <option key={emp} value={emp}>{emp}</option>)}
+                    </select>
+                  </label>
+                </div>
+              </section>
+
+              <section className="card">
+                <div className="advances-summary">
+                  <h3>Total Avances: {formatTnd(totalAdvances)}</h3>
+                </div>
+                <div className="table-scroll">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Date</th>
+                        <th>Employé</th>
+                        <th>Motif</th>
+                        <th>Montant</th>
+                        <th>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredAdvances.map((entry) => (
+                        <tr key={`avance-${entry.id}`}>
+                          <td>{dayjs(entry.date).format("DD/MM/YY")}</td>
+                          <td>{entry.employeeName || "Inconnu"}</td>
+                          <td>{entry.reason}</td>
+                          <td>{formatTnd(entry.amount)}</td>
+                          <td className="row-actions">
+                            <button className="btn btn-secondary btn-sm" onClick={() => openEditModal(entry)}>Mod.</button>
+                            <button className="btn btn-danger btn-sm" onClick={() => askDelete(entry)} disabled={busy}>Sup.</button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            </section>
+          )}
+
         </section>
       )}
 
