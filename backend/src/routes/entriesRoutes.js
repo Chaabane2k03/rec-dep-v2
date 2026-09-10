@@ -11,7 +11,7 @@ const {
   getRecentEntries,
   getUniqueEmployees,
 } = require("../services/entriesService");
-const { streamReportPdf } = require("../services/pdfService");
+const { streamReportPdf, streamAvanceExpensesPdf } = require("../services/pdfService");
 const { incomeSchema, expenseSchema, parseWithSchema } = require("../utils/schemas");
 
 const router = express.Router();
@@ -113,6 +113,14 @@ router.delete("/expenses/:id", async (req, res, next) => {
 router.get("/reports/pdf", async (req, res, next) => {
   try {
     await streamReportPdf(res, req.query);
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get("/reports/avances/pdf", async (req, res, next) => {
+  try {
+    await streamAvanceExpensesPdf(res);
   } catch (error) {
     next(error);
   }

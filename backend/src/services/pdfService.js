@@ -1,5 +1,6 @@
 const PDFDocument = require("pdfkit");
 const { listEntries } = require("./entriesService");
+const prisma = require("../prisma");
 const dayjs = require("dayjs");
 require("dayjs/locale/fr");
 
@@ -298,6 +299,152 @@ async function streamReportPdf(res, query) {
   doc.end();
 }
 
+async function streamAvanceExpensesPdf(res) {
+  const expenses = await prisma.expense.findMany({
+    where: { category: "AVANCE" },
+    orderBy: { date: "asc" },
+  });
+
+  const doc = new PDFDocument({ margin: 40, size: "A4" });
+  res.setHeader("Content-Type", "application/pdf");
+  res.setHeader("Content-Disposition", "attachment; filename=avances-sidi-ali.pdf");
+  doc.pipe(res);
+
+  const margin = 40;
+  const tableWidth = 515;
+
+  const colWidths = { date: 60, employee: 130, motif: 200, amount: 125 };
+  const colPositions = {
+    date: margin,
+    employee: margin + colWidths.date,
+    motif: margin + colWidths.date + colWidths.employee,
+    amount: margin + colWidths.date + colWidths.employee + colWidths.motif,
+  };
+
+  function drawGrid(y, height, isHeader = false) {
+    doc.undash().lineWidth(0.8).strokeColor("#000000");
+    doc.moveTo(margin, y).lineTo(margin, y + height).stroke();
+    doc.moveTo(colPositions.employee, y).lineTo(colPositions.employee, y + height).stroke();
+    doc.moveTo(colPositions.motif, y).lineTo(colPositions.motif, y + height).stroke();
+    doc.moveTo(colPositions.amount, y).lineTo(colPositions.amount, y + height).stroke();
+    doc.moveTo(margin + tableWidth, y).lineTo(margin + tableWidth, y + height).stroke();
+    if (isHeader) {
+      doc.rect(margin, y, tableWidth, height).stroke();
+    }
+  }
+
+  doc.font("Times-Bold").fontSize(14);
+  doc.text("LISTE DES AVANCES", margin, 50, { align: "center", width: tableWidth });
+  doc.fontSize(10).text(`Sidi Ali — Généré le ${dayjs().format("DD/MM/YYYY à HH:mm")}`, margin, 70, { align: "center", width: tableWidth });
+
+  let currentY = 100;
+  const headerHeight = 25;
+
+  drawGrid(currentY, headerHeight, true);
+  doc.font("Times-Bold").fontSize(9);
+  doc.text("Date", colPositions.date, currentY + 7, { width: colWidths.date, align: "center" });
+  doc.text("Employé", colPositions.employee + 5, currentY + 7, { width: colWidths.employee - 5, align: "center" });
+  doc.text("Motif", colPositions.motif + 5, currentY + 7, { width: colWidths.motif - 5, align: "center" });
+  doc.text("Montant (TND)", colPositions.amount, currentY + 7, { width: colWidths.amount, align: "center" });
+  currentY += headerHeight;
+
+  if (expenses.length === 0) {
+    doc.font("Times-Roman").fontSize(10);
+    doc.text("Aucune avance trouvée.", margin, currentY + 20, { align: "center", width: tableWidth });
+  } else {
+    doc.font("Times-Roman").fontSize(9);
+    let totalAmount = 0;
+
+    expenses.forEach((expense) => {
+      const rowHeight = 22;
+
+      if (currentY + rowHeight > 760) {
+        doc.addPage();
+        currentY = 50;
+        drawGrid(currentY, headerHeight, true);
+        doc.font("Times-Bold").fontSize(9);
+        doc.text("Date", colPositions.date, currentY + 7, { width: colWidths.date, align: "center" });
+        doc.text("Employé", colPositions.employee + 5, currentY + 7, { width: colWidths.employee - 5, align: "center" });
+        doc.text("Motif", colPositions.motif + 5, currentY + 7, { width: colWidths.motif - 5, align: "center" });
+        doc.text("Montant (TND)", colPositions.amount, currentY + 7, { width: colWidths.amount, align: "center" });
+        currentY += headerHeight;
+        doc.font("Times-Roman").fontSize(9);
+      }
+
+      const amount = Number(expense.amount);
+      totalAmount += amount;
+
+      doc.text(formatDate(expense.date), colPositions.date, currentY + 6, { width: colWidths.date, align: "center" });
+      doc.text(expense.employeeName || "Inconnu", colPositions.employee + 5, currentY + 6, { width: colWidths.employee - 5 });
+      doc.text(expense.reason.substring(0, 40), colPositions.motif + 5, currentY + 6, { width: colWidths.motif - 5 });
+      doc.text(amount.toFixed(3), colPositions.amount, currentY + 6, { width: colWidths.amount, align: "center" });
+
+      drawGrid(currentY, rowHeight);
+      doc.moveTo(margin, currentY + rowHeight)
+        .lineTo(margin + tableWidth, currentY + rowHeight)
+        .dash(1, { space: 2 })
+        .stroke()
+        .undash();
+
+      currentY += rowHeight;
+    });
+
+    const finalRowHeight = 25;
+    doc.undash().font("Times-Bold").fontSize(9);
+    doc.moveTo(margin, currentY).lineTo(margin + tableWidth, currentY).stroke();
+    doc.text("TOTAL :", colPositions.motif, currentY + 7, { width: colWidths.motif - 5, align: "right" });
+    doc.text(totalAmount.toFixed(3), colPositions.amount, currentY + 7, { width: colWidths.amount, align: "center" });
+    drawGrid(currentY, finalRowHeight);
+    currentY += finalRowHeight + 10;
+
+    const advancesByEmployee = expenses.reduce((acc, e) => {
+      const name = e.employeeName || "Inconnu";
+      acc[name] = (acc[name] || 0) + Number(e.amount);
+      return acc;
+    }, {});
+
+    const sortedEmployees = Object.keys(advancesByEmployee).sort();
+
+    if (currentY + 80 > 760) {
+      doc.addPage();
+      currentY = 50;
+    }
+
+    currentY += 10;
+    doc.font("Times-Bold").fontSize(12);
+    doc.text("RÉCAPITULATIF PAR EMPLOYÉ", margin, currentY, { align: "center", width: tableWidth });
+    currentY += 25;
+
+    const sumColWidths = { name: 300, amount: 150 };
+    const sumColPositions = { name: margin, amount: margin + sumColWidths.name };
+
+    doc.fontSize(10).rect(margin, currentY, sumColWidths.name + sumColWidths.amount, 25).stroke();
+    doc.text("Nom de l'employé", sumColPositions.name + 10, currentY + 7);
+    doc.text("Montant Total (TND)", sumColPositions.amount, currentY + 7, { width: sumColWidths.amount, align: "center" });
+    currentY += 25;
+
+    doc.font("Times-Roman").fontSize(10);
+    sortedEmployees.forEach((name) => {
+      if (currentY > 700) {
+        doc.addPage();
+        currentY = 50;
+      }
+      const total = advancesByEmployee[name];
+      doc.rect(margin, currentY, sumColWidths.name + sumColWidths.amount, 22).stroke();
+      doc.text(name, sumColPositions.name + 10, currentY + 6);
+      doc.text(total.toFixed(3), sumColPositions.amount, currentY + 6, { width: sumColWidths.amount, align: "center" });
+      currentY += 22;
+    });
+
+    doc.font("Times-Bold").rect(margin, currentY, sumColWidths.name + sumColWidths.amount, 25).stroke();
+    doc.text("TOTAL DES AVANCES :", sumColPositions.name, currentY + 7, { width: sumColWidths.name - 10, align: "right" });
+    doc.text(totalAmount.toFixed(3), sumColPositions.amount, currentY + 7, { width: sumColWidths.amount, align: "center" });
+  }
+
+  doc.end();
+}
+
 module.exports = {
   streamReportPdf,
+  streamAvanceExpensesPdf,
 };
