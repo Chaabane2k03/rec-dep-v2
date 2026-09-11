@@ -277,6 +277,12 @@ function App() {
 
   const totalAdvances = useMemo(() => filteredAdvances.reduce((s, e) => s + e.amount, 0), [filteredAdvances]);
 
+  const versements = useMemo(() => {
+    return entries.filter(e => e.type === "expense" && e.category === "VERSEMENT");
+  }, [entries]);
+
+  const totalVersements = useMemo(() => versements.reduce((s, e) => s + e.amount, 0), [versements]);
+
   const timelineSeries = useMemo(() => {
     const grouped = entries.reduce((acc, entry) => {
       const key = dayjs(entry.date).format("DD/MM");
@@ -800,6 +806,15 @@ function App() {
                     {summary ? formatTnd(summary.balance) : "0.000 TND"}
                   </p>
                 </article>
+                <article className="card stat stat-versement">
+                  <h3>Versements <span className="stat-badge">fonds réservés</span></h3>
+                  <p style={{ color: '#4338ca' }}>
+                    {summary ? formatTnd(summary.expenseVersement || 0) : "0.000 TND"}
+                  </p>
+                  <div className="stat-breakdown">
+                    <span>{versements.length} opération{versements.length > 1 ? "s" : ""} sur la période</span>
+                  </div>
+                </article>
               </section>
 
               <section className="chart-grid">
@@ -842,6 +857,34 @@ function App() {
                     </div>
                   </div>
                 </article>
+              </section>
+
+              <section className="card versements-group-viz">
+                <header className="versements-header">
+                  <div>
+                    <h2>Versements & Fonds réservés</h2>
+                    <p className="versements-subtitle">Montants versés et mis de côté pendant la période sélectionnée</p>
+                  </div>
+                  <div className="versements-total">
+                    <span>Total versé</span>
+                    <strong>{formatTnd(totalVersements)}</strong>
+                  </div>
+                </header>
+                {versements.length > 0 ? (
+                  <div className="versements-list">
+                    {versements.map(v => (
+                      <div key={`versement-${v.id}`} className="versement-item">
+                        <div>
+                          <span className="versement-reason">{v.reason}</span>
+                          <span className="versement-date">{dayjs(v.date).format("DD/MM/YYYY")}</span>
+                        </div>
+                        <span className="versement-amount">{formatTnd(v.amount)}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="empty-cell">Aucun versement enregistré sur cette période.</p>
+                )}
               </section>
 
               {advancesSummary.length > 0 && (
