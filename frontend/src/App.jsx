@@ -135,6 +135,66 @@ function App() {
   });
   const [recentLoading, setRecentLoading] = useState(true);
 
+  // Cloud Backup state
+  const [backupStatus, setBackupStatus] = useState(null);
+  const [backupLoading, setBackupLoading] = useState(false);
+  const [backupModalOpen, setBackupModalOpen] = useState(false);
+  const [backupMessage, setBackupMessage] = useState("");
+
+  const fetchBackupStatus = useCallback(async () => {
+    try {
+      const res = await api.get("/backup/status");
+      setBackupStatus(res.data);
+    } catch (err) {
+      console.warn("Impossible de récupérer le statut de sauvegarde:", err.message);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchBackupStatus();
+    const interval = setInterval(fetchBackupStatus, 45000);
+    return () => clearInterval(interval);
+  }, [fetchBackupStatus]);
+
+  const handleManualBackup = async () => {
+    setBackupLoading(true);
+    setBackupMessage("");
+    try {
+      const res = await api.post("/backup/now");
+      setBackupStatus(res.data.status);
+      setBackupMessage("Sauvegarde locale et synchronisation Drive terminées avec succès !");
+    } catch (err) {
+      setBackupMessage(err.response?.data?.error || "Erreur lors de la sauvegarde.");
+      if (err.response?.data?.status) {
+        setBackupStatus(err.response.data.status);
+      }
+    } finally {
+      setBackupLoading(false);
+    }
+  };
+
+  const handleRetrySync = async () => {
+    setBackupLoading(true);
+    setBackupMessage("");
+    try {
+      const res = await api.post("/backup/sync");
+      setBackupStatus(res.data.status);
+      setBackupMessage(
+        res.data.result?.synced > 0
+          ? `${res.data.result.synced} fichier(s) synchronisé(s) sur Drive !`
+          : "Aucun nouveau fichier ou réseau indisponible."
+      );
+    } catch (err) {
+      setBackupMessage(err.response?.data?.error || "Erreur lors de la synchronisation.");
+      if (err.response?.data?.status) {
+        setBackupStatus(err.response.data.status);
+      }
+    } finally {
+      setBackupLoading(false);
+    }
+  };
+
+
   const periodDisplay = useMemo(() => {
     if (period === "day") return dayjs(date).format("DD MMMM YYYY");
     if (period === "week") {
@@ -513,8 +573,22 @@ function App() {
           <button className={`nav-btn ${activeView === "entry" ? "active" : ""}`} onClick={() => setActiveView("entry")}>Saisie</button>
           <button className={`nav-btn ${activeView === "visualization" ? "active" : ""}`} onClick={() => setActiveView("visualization")}>Visualisation</button>
           <button className={`nav-btn ${activeView === "advances" ? "active" : ""}`} onClick={() => setActiveView("advances")}>Avances</button>
+          <button
+            className={`nav-btn backup-badge ${backupStatus?.lastError ? "backup-warning" : backupStatus?.lastDriveSync ? "backup-success" : "backup-neutral"}`}
+            onClick={() => setBackupModalOpen(true)}
+            title="Statut et gestion de la sauvegarde Google Drive"
+          >
+            {backupLoading
+              ? "⏳ Sauvegarde..."
+              : backupStatus?.lastDriveSync
+              ? `☁️ Drive ${dayjs(backupStatus.lastDriveSync).format("HH:mm")}`
+              : backupStatus?.pendingCount > 0
+              ? `☁️ ${backupStatus.pendingCount} en attente`
+              : "☁️ Sauvegarde"}
+          </button>
         </div>
       </nav>
+
 
       {error && <p className="error" role="alert">{error}</p>}
 
@@ -977,6 +1051,108 @@ function App() {
             <div className="actions">
               <button className="btn btn-danger" onClick={confirmDelete} disabled={busy}>Supprimer</button>
               <button className="btn btn-secondary" onClick={closeDeleteModal}>Annuler</button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {backupModalOpen && (
+        <div className="modal-backdrop" onClick={() => setBackupModalOpen(false)}>
+          <section className="modal-card" onClick={(e) => e.stopPropagation()}>
+            <header className="modal-header">
+              <h2>Protection & Sauvegarde Google Drive</h2>
+              <button className="btn btn-secondary btn-sm" onClick={() => setBackupModalOpen(false)}>✕</button>
+            </header>
+
+            <div className="backup-modal-content">
+              <p className="backup-intro">
+                Vos données de caisse sont protégées : une sauvegarde compressée est créée sur cet ordinateur et synchronisée vers Google Drive dès qu'une connexion internet est active.
+              </p>
+
+              <div className="backup-status-grid">
+                <div className="backup-stat-card">
+                  <span className="backup-stat-label">Connexion Internet</span>
+                  <span className={`backup-stat-val ${backupStatus?.isOnline ? "text-success" : "text-warning"}`}>
+                    {backupStatus?.isOnline ? "✅ En ligne" : "⚠️ Hors-ligne"}
+                  </span>
+                </div>
+
+                <div className="backup-stat-card">
+                  <span className="backup-stat-label">Dernière sauvegarde locale</span>
+                  <span className="backup-stat-val">
+                    {backupStatus?.lastLocalBackup
+                      ? dayjs(backupStatus.lastLocalBackup).format("DD/MM/YYYY [à] HH:mm")
+                      : "Aucune encore"}
+                  </span>
+                </div>
+
+                <div className="backup-stat-card">
+                  <span className="backup-stat-label">Dernier envoi sur Google Drive</span>
+                  <span className="backup-stat-val">
+                    {backupStatus?.lastDriveSync
+                      ? dayjs(backupStatus.lastDriveSync).format("DD/MM/YYYY [à] HH:mm")
+                      : "En attente"}
+                  </span>
+                </div>
+
+                <div className="backup-stat-card">
+                  <span className="backup-stat-label">Sauvegardes en attente d'envoi</span>
+                  <span className="backup-stat-val">
+                    {backupStatus?.pendingCount || 0} fichier(s)
+                  </span>
+                </div>
+              </div>
+
+              {backupStatus?.serviceAccountEmail && (
+                <div className="backup-account-box">
+                  <p><strong>Compte Google de sauvegarde :</strong></p>
+                  <code>{backupStatus.serviceAccountEmail}</code>
+                  <p className="backup-account-hint">
+                    Assurez-vous d'avoir créé un dossier dans votre Google Drive et de l'avoir partagé avec cet email en accès <strong>Éditeur</strong>.
+                  </p>
+                </div>
+              )}
+
+              {backupStatus?.folderName && (
+                <p className="backup-folder-connected">
+                  📁 Dossier Drive connecté : <strong>{backupStatus.folderName}</strong>
+                </p>
+              )}
+
+              {backupStatus?.lastError && (
+                <div className="error" style={{ marginTop: "12px" }}>
+                  {backupStatus.lastError}
+                </div>
+              )}
+
+              {backupMessage && (
+                <div className="backup-message-banner">
+                  {backupMessage}
+                </div>
+              )}
+
+              <div className="actions" style={{ marginTop: "20px" }}>
+                <button
+                  className="btn btn-primary"
+                  onClick={handleManualBackup}
+                  disabled={backupLoading}
+                >
+                  {backupLoading ? "Sauvegarde en cours..." : "Sauvegarder maintenant"}
+                </button>
+                <button
+                  className="btn btn-secondary"
+                  onClick={handleRetrySync}
+                  disabled={backupLoading || backupStatus?.pendingCount === 0}
+                >
+                  Synchroniser vers Drive
+                </button>
+                <button
+                  className="btn btn-secondary"
+                  onClick={() => setBackupModalOpen(false)}
+                >
+                  Fermer
+                </button>
+              </div>
             </div>
           </section>
         </div>

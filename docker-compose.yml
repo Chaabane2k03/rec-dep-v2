@@ -23,6 +23,10 @@ services:
     environment:
       DATABASE_URL: postgresql://sidi_ali:sidi_ali_pwd@db:5432/sidi_ali_db?schema=public
       PORT: 4000
+      GOOGLE_DRIVE_FOLDER_ID: ${GOOGLE_DRIVE_FOLDER_ID:-}
+    volumes:
+      - ./backups:/app/exports
+      - ./credentials:/app/credentials:ro
     command: >
       sh -c "npx prisma generate &&
       until npx prisma db push; do echo 'DB indisponible, nouvelle tentative...'; sleep 2; done;

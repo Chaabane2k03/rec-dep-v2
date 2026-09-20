@@ -2,3 +2,13 @@ backend\node_modules
 frontend\node_modules
 backend\.env
 postgres_data
+credentials/
+backups/
+exports/
+*.json
+
+!frontend/package.json
+!frontend/package-lock.json
+!backend/package.json
+!backend/package-lock.json
+

@@ -110,6 +110,8 @@ router.delete("/expenses/:id", async (req, res, next) => {
   }
 });
 
+const { getStatus, createDatabaseDump, syncPendingBackupsToDrive } = require("../services/cronService");
+
 router.get("/reports/pdf", async (req, res, next) => {
   try {
     await streamReportPdf(res, req.query);
@@ -126,4 +128,28 @@ router.get("/reports/avances/pdf", async (req, res, next) => {
   }
 });
 
+// Backup routes
+router.get("/backup/status", (req, res) => {
+  res.json(getStatus());
+});
+
+router.post("/backup/now", async (req, res) => {
+  try {
+    await createDatabaseDump();
+    res.json({ success: true, status: getStatus() });
+  } catch (error) {
+    res.status(500).json({ error: error.message, status: getStatus() });
+  }
+});
+
+router.post("/backup/sync", async (req, res) => {
+  try {
+    const result = await syncPendingBackupsToDrive();
+    res.json({ success: true, result, status: getStatus() });
+  } catch (error) {
+    res.status(500).json({ error: error.message, status: getStatus() });
+  }
+});
+
 module.exports = router;
+

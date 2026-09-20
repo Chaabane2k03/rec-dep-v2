@@ -805,3 +805,140 @@ th {
     justify-content: space-between;
   }
 }
+
+/* Cloud Backup UI */
+.backup-badge {
+  font-size: 0.88rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.backup-success {
+  background: #f0fdf4;
+  border-color: #86efac;
+  color: #166534;
+}
+
+.backup-success:hover {
+  background: #dcfce7;
+}
+
+.backup-warning {
+  background: #fffbeb;
+  border-color: #fde68a;
+  color: #92400e;
+}
+
+.backup-warning:hover {
+  background: #fef3c7;
+}
+
+.backup-neutral {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+  color: #475569;
+}
+
+.backup-modal-content {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.backup-intro {
+  margin: 0;
+  color: #475569;
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+.backup-status-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px;
+  margin: 8px 0;
+}
+
+.backup-stat-card {
+  background: #f8fafc;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.backup-stat-label {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  color: #64748b;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.backup-stat-val {
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.text-success {
+  color: #15803d;
+}
+
+.text-warning {
+  color: #b45309;
+}
+
+.backup-account-box {
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 12px;
+  font-size: 0.9rem;
+}
+
+.backup-account-box p {
+  margin: 0 0 6px;
+}
+
+.backup-account-box code {
+  display: block;
+  background: #e2e8f0;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-family: monospace;
+  font-size: 0.88rem;
+  word-break: break-all;
+  color: #0f172a;
+}
+
+.backup-account-hint {
+  margin: 8px 0 0;
+  font-size: 0.82rem;
+  color: #475569;
+}
+
+.backup-folder-connected {
+  margin: 0;
+  padding: 8px 12px;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 8px;
+  color: #15803d;
+  font-size: 0.9rem;
+}
+
+.backup-message-banner {
+  padding: 10px 14px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 8px;
+  color: #1e40af;
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
