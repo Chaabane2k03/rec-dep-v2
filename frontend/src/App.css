@@ -565,6 +565,140 @@ th {
   font-size: 1.1rem;
 }
 
+/* --- Visualisation : versements --- */
+
+.stat-versement {
+  background: #eef2ff;
+  border-color: #c7d2fe;
+}
+
+.stat-versement h3 {
+  color: #3730a3;
+}
+
+.stat-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #e0e7ff;
+  color: #4338ca;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  vertical-align: middle;
+}
+
+.versements-group-viz {
+  grid-column: 1 / -1;
+  background: linear-gradient(135deg, #eef2ff 0%, #ffffff 60%);
+  border-color: #c7d2fe;
+}
+
+.versements-group-viz h2 {
+  color: #3730a3;
+  margin: 0;
+}
+
+.versements-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.versements-subtitle {
+  margin: 4px 0 0;
+  color: var(--color-text-soft);
+  font-size: 0.9rem;
+}
+
+.versements-total {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.versements-total span {
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-text-soft);
+}
+
+.versements-total strong {
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: #4338ca;
+  font-variant-numeric: tabular-nums;
+}
+
+.versements-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 14px;
+}
+
+.versement-item {
+  background: #fff;
+  border: 1px solid #c7d2fe;
+  border-radius: 10px;
+  padding: 12px 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  box-shadow: 0 4px 6px rgba(67, 56, 202, 0.05);
+  transition: transform 200ms ease, box-shadow 200ms ease;
+}
+
+.versement-item:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 18px rgba(67, 56, 202, 0.1);
+}
+
+.versement-reason {
+  display: block;
+  font-weight: 700;
+  color: #312e81;
+}
+
+.versement-date {
+  display: block;
+  font-size: 0.82rem;
+  color: var(--color-text-soft);
+}
+
+.versement-amount {
+  font-weight: 800;
+  color: #4338ca;
+  font-size: 1.1rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.line-versement {
+  stroke: #7c3aed;
+}
+
+.dot-versement {
+  background: #7c3aed;
+}
+
+@media (max-width: 768px) {
+  .versements-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .versements-total {
+    align-items: flex-start;
+  }
+}
+
 /* --- Landing : dernières opérations --- */
 
 .recent-header {
